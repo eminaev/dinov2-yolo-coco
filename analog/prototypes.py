@@ -70,12 +70,16 @@ class Centroids:
         self.scale = scale
 
     def labels(self, queries: torch.Tensor) -> torch.Tensor:
-        return self.owners[
-            (
-                fn.normalize((Pooled(queries).tensor() - self.center) / self.scale, dim=1)
-                @ self.centroids.T
-            ).argmax(1)
-        ]
+        return self.scores(queries).argmax(1)
+
+    def scores(self, queries: torch.Tensor) -> torch.Tensor:
+        similarities = (
+            fn.normalize((Pooled(queries).tensor() - self.center) / self.scale, dim=1)
+            @ self.centroids.T
+        )
+        return torch.full(
+            (similarities.shape[0], int(self.owners.max()) + 1), -2.0, device=similarities.device
+        ).scatter_reduce(1, self.owners.expand(similarities.shape[0], -1), similarities, "amax")
 
     def size(self) -> int:
         return self.centroids.numel() + self.center.numel() + self.scale.numel()
