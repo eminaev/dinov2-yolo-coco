@@ -7,17 +7,17 @@ from analog.coordinator import Coordinator
 from analog.prototypes import Centroids
 
 
-class FlatRepresentation:
-    """FlatRepresentation returns one fixed feature grid whatever the images are"""
+class FlatPyramid:
+    """FlatPyramid returns fixed feature grids whatever the images are"""
 
-    def __init__(self, grid: torch.Tensor):
-        self.fixed = grid
+    def __init__(self, *grids: torch.Tensor):
+        self.fixed = grids
 
-    def grid(self, images: torch.Tensor) -> torch.Tensor:
-        return self.fixed
+    def grids(self, images: torch.Tensor) -> list[torch.Tensor]:
+        return list(self.fixed)
 
     def depth(self) -> int:
-        return self.fixed.shape[1]
+        return self.fixed[0].shape[1]
 
     def size(self) -> int:
         return 0
@@ -45,7 +45,7 @@ def test_coordinator_labels_object_by_nearest_prototype():
     assert_that(
         int(
             Coordinator(
-                FlatRepresentation(grid),
+                FlatPyramid(grid),
                 SingleSpot(2, 2),
                 Centroids(torch.eye(3), torch.tensor([7, 4, 9]), torch.zeros(3), torch.ones(3)),
                 "cpu",
@@ -59,7 +59,7 @@ def test_coordinator_labels_object_by_nearest_prototype():
 def test_coordinator_places_box_around_peak():
     assert_that(
         Coordinator(
-            FlatRepresentation(torch.rand(1, 3, 6, 6)),
+            FlatPyramid(torch.rand(1, 3, 6, 6)),
             SingleSpot(1, 4),
             Centroids(torch.eye(3), torch.tensor([0, 1, 2]), torch.zeros(3), torch.ones(3)),
             "cpu",
@@ -74,11 +74,27 @@ def test_coordinator_places_box_around_peak():
 def test_coordinator_counts_heads_and_prototypes_as_trained():
     assert_that(
         Coordinator(
-            FlatRepresentation(torch.rand(1, 3, 6, 6)),
+            FlatPyramid(torch.rand(1, 3, 6, 6)),
             torch.nn.Linear(4, 5),
             Centroids(torch.eye(3), torch.tensor([0, 1, 2]), torch.zeros(3), torch.ones(3)),
             "cpu",
         ).size(),
         equal_to(4 * 5 + 5 + 9 + 3 + 3),
         "Coordinator miscounted the numbers it learned",
+    )
+
+
+def test_coordinator_decodes_coarse_level_with_its_own_stride():
+    assert_that(
+        [0.0, 0.0, 32.0, 32.0]
+        in Coordinator(
+            FlatPyramid(torch.rand(1, 3, 6, 6), torch.rand(1, 3, 3, 3)),
+            SingleSpot(1, 1),
+            Centroids(torch.eye(3), torch.tensor([0, 1, 2]), torch.zeros(3), torch.ones(3)),
+            "cpu",
+        )
+        .detections(torch.zeros(1, 3, 48, 48, dtype=torch.uint8))[0][:, :4]
+        .tolist(),
+        equal_to(True),
+        "Coordinator did not decode the coarse level with its own stride",
     )

@@ -51,4 +51,4 @@ class Evaluation:
             evaluation.evaluate()
             evaluation.accumulate()
             evaluation.summarize()
-        return [float(evaluation.stats[0]), float(evaluation.stats[1])]
+        return [float(value) for value in evaluation.stats]

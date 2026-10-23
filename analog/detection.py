@@ -2,11 +2,12 @@ from typing import final
 
 import torch
 
+from analog.assignment import Assignment
 from analog.coordinator import Coordinator
 from analog.heads import Heads
 from analog.prototypes import Prototypes
+from analog.pyramid import Pyramid
 from analog.regions import Regions
-from analog.representation import Representation
 from analog.scenes import Scenes
 from analog.targets import Targets
 
@@ -14,9 +15,10 @@ from analog.targets import Targets
 @final
 class Detection:
     """
-    Detection trains the background and pointer submodels by gradient descent on a
-    frozen representation, then forms class prototypes from the features inside
-    true boxes without any gradient, as the TAPe+ML paper describes its classifier.
+    Detection trains the shared background and pointer submodels by gradient
+    descent on every level of a frozen pyramid, each object taught on the level
+    that suits its size, then forms class prototypes from the features inside true
+    boxes without any gradient, as the TAPe+ML paper describes its classifier.
     """
 
     def __init__(self, epochs: int, width: int, prototypes: Prototypes, device: str):
@@ -25,23 +27,24 @@ class Detection:
         self.prototypes = prototypes
         self.device = device
 
-    def detector(self, representation: Representation, scenes: Scenes, batch: int) -> Coordinator:
-        heads = self.__heads(representation, scenes, batch).eval()
+    def detector(self, pyramid: Pyramid, scenes: Scenes, batch: int) -> Coordinator:
+        heads = self.__heads(pyramid, scenes, batch).eval()
         vectors = []
         labels = []
         with torch.no_grad():
             for images, boxes, _, _ in torch.utils.data.DataLoader(
                 scenes, batch, num_workers=8, collate_fn=scenes.collated
             ):
-                grid = self.__grid(representation, images)
-                vectors.append(
-                    Regions(grid, images.shape[-1] / grid.shape[-1]).vectors(
-                        [box[:, 1:] for box in boxes]
+                grids = self.__grids(pyramid, images)
+                strides = tuple(images.shape[-1] / grid.shape[-1] for grid in grids)
+                for level, grid in enumerate(grids):
+                    chosen = [Assignment(box, strides, 8).boxes(level) for box in boxes]
+                    vectors.append(
+                        Regions(grid, strides[level]).vectors([box[:, 1:] for box in chosen])
                     )
-                )
-                labels.append(torch.cat([box[:, 0] for box in boxes]).long())
+                    labels.append(torch.cat([box[:, 0] for box in chosen]).long())
         return Coordinator(
-            representation,
+            pyramid,
             heads,
             self.prototypes.classifier(
                 torch.cat(vectors)[:, :, None, None], torch.cat(labels).to(self.device)
@@ -49,8 +52,8 @@ class Detection:
             self.device,
         )
 
-    def __heads(self, representation: Representation, scenes: Scenes, batch: int) -> Heads:
-        heads = Heads(representation.depth(), self.width).to(self.device)
+    def __heads(self, pyramid: Pyramid, scenes: Scenes, batch: int) -> Heads:
+        heads = Heads(pyramid.depth(), self.width).to(self.device)
         loader = torch.utils.data.DataLoader(
             scenes, batch, shuffle=True, num_workers=8, collate_fn=scenes.collated
         )
@@ -60,43 +63,59 @@ class Detection:
         )
         for _ in range(self.epochs):
             for images, boxes, _, _ in loader:
-                grid = self.__grid(representation, images)
-                targets = [
-                    Targets(box, grid.shape[-1], images.shape[-1] / grid.shape[-1]) for box in boxes
+                grids = self.__grids(pyramid, images)
+                strides = tuple(images.shape[-1] / grid.shape[-1] for grid in grids)
+                terms = [
+                    self.__terms(
+                        heads,
+                        grid,
+                        [
+                            Targets(
+                                Assignment(box, strides, 8).boxes(level),
+                                grid.shape[-1],
+                                strides[level],
+                            )
+                            for box in boxes
+                        ],
+                    )
+                    for level, grid in enumerate(grids)
                 ]
-                heat, pointer = heads(grid)
                 optimizer.zero_grad()
                 (
-                    self.__focal(
-                        heat.float(),
-                        torch.stack([target.heat() for target in targets])[:, None].to(self.device),
-                    )
-                    + self.__distance(
-                        pointer.float(),
-                        torch.stack([target.pointer() for target in targets]).to(self.device),
-                        torch.stack([target.mask() for target in targets])[:, None].to(self.device),
-                    )
+                    sum(term[0] for term in terms) / max(1.0, sum(term[2] for term in terms))
+                    + sum(term[1] for term in terms) / max(1.0, sum(term[3] for term in terms))
                 ).backward()
                 optimizer.step()
                 schedule.step()
         return heads
 
-    def __grid(self, representation: Representation, images: torch.Tensor) -> torch.Tensor:
+    def __grids(self, pyramid: Pyramid, images: torch.Tensor) -> list[torch.Tensor]:
         with (
             torch.no_grad(),
             torch.autocast("cuda", torch.bfloat16, self.device.startswith("cuda")),
         ):
-            return representation.grid(images.to(self.device).float() / 255).float()
+            return [grid.float() for grid in pyramid.grids(images.to(self.device).float() / 255)]
 
-    def __focal(self, logits: torch.Tensor, heat: torch.Tensor) -> torch.Tensor:
-        chance = torch.sigmoid(logits).clamp(1e-4, 1 - 1e-4)
+    def __terms(
+        self, heads: Heads, grid: torch.Tensor, targets: list[Targets]
+    ) -> tuple[torch.Tensor, torch.Tensor, float, float]:
+        logits, pointer = heads(grid)
+        heat = torch.stack([target.heat() for target in targets])[:, None].to(self.device)
+        mask = torch.stack([target.mask() for target in targets])[:, None].to(self.device)
+        chance = torch.sigmoid(logits.float()).clamp(1e-4, 1 - 1e-4)
         positive = heat.eq(1).float()
-        return -(
-            positive * (1 - chance) ** 2 * chance.log()
-            + (1 - positive) * (1 - heat) ** 4 * chance**2 * (1 - chance).log()
-        ).sum() / positive.sum().clamp(min=1)
-
-    def __distance(
-        self, pointer: torch.Tensor, target: torch.Tensor, mask: torch.Tensor
-    ) -> torch.Tensor:
-        return ((pointer - target).abs() * mask).sum() / mask.sum().clamp(min=1)
+        return (
+            -(
+                positive * (1 - chance) ** 2 * chance.log()
+                + (1 - positive) * (1 - heat) ** 4 * chance**2 * (1 - chance).log()
+            ).sum(),
+            (
+                (
+                    pointer.float()
+                    - torch.stack([target.pointer() for target in targets]).to(self.device)
+                ).abs()
+                * mask
+            ).sum(),
+            float(positive.sum()),
+            float(mask.sum()),
+        )

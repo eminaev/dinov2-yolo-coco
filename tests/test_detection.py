@@ -11,6 +11,7 @@ from analog.evaluation import Evaluation
 from analog.prototypes import Prototypes
 from analog.relations import Relations
 from analog.scenes import Scenes
+from analog.strata import Strata
 
 
 def squares(tmp_path, count: int, seed: int) -> None:
@@ -58,7 +59,7 @@ def test_detection_learns_to_find_coloured_squares(tmp_path):
     assert_that(
         Evaluation(
             Detection(60, 16, Prototypes(1, 5, 2), "cpu").detector(
-                Relations(4, (1.0, 2.0), 4), Scenes(tmp_path, "val", 64), 8
+                Strata(Relations(4, (1.0, 2.0), 4), (1, 2)), Scenes(tmp_path, "val", 64), 8
             ),
             Scenes(tmp_path, "val", 64),
             tmp_path / "val.json",

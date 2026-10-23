@@ -12,33 +12,37 @@ from analog.foundation import Foundation
 from analog.latency import Latency
 from analog.prototypes import Prototypes
 from analog.relations import Relations
+from analog.scales import Scales
 from analog.scenes import Scenes
+from analog.strata import Strata
 from analog.ultralytics import Ultralytics
 
 
 def analog(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
     torch.manual_seed(1)
-    side, representation = {
-        "dinov2": (
-            896,
-            Foundation(
-                timm.create_model("vit_small_patch14_dinov2.lvd142m", pretrained=True, img_size=896)
-                .eval()
-                .cuda(),
-                384,
-                14,
-            ),
-        ),
-        "relations": (640, Relations(8, (1.0, 2.0, 4.0), 4)),
+    foundation = Foundation(
+        timm.create_model(
+            "vit_small_patch14_dinov2.lvd142m", pretrained=True, img_size=896, dynamic_img_size=True
+        )
+        .eval()
+        .cuda(),
+        384,
+        14,
+    )
+    side, pyramid = {
+        "dinov2": (896, Strata(foundation, (1,))),
+        "strata": (896, Strata(foundation, (1, 2, 4))),
+        "scales": (896, Scales(foundation, (448, 896, 1344))),
+        "relations": (640, Strata(Relations(8, (1.0, 2.0, 4.0), 4), (1,))),
     }[kind]
     start = time.time()
     detector = Detection(epochs, width, Prototypes(count, 20, 1), "cuda").detector(
-        representation, Scenes(root, "train", side), 16
+        pyramid, Scenes(root, "train", side), 16
     )
     print(f"Trained {kind} analog in {time.time() - start:.0f} seconds", flush=True)
     report(
         f"analog-{kind} ({epochs} epochs, width {width}, {count} prototypes)",
-        representation.size(),
+        pyramid.size(),
         detector.size(),
         Evaluation(detector, Scenes(root, "val", side), root / "val.json", 16).precision(),
         Latency(detector, sample(root, side), 10).milliseconds(),
@@ -59,13 +63,14 @@ def yolo(root: Path, weights: Path) -> None:
 
 def sample(root: Path, side: int) -> torch.Tensor:
     scenes = Scenes(root, "val", side)
-    return scenes.collated([scenes[index] for index in range(60)])[0]
+    return scenes.collated([scenes[index] for index in range(min(60, len(scenes)))])[0]
 
 
 def report(title: str, frozen: int, trained: int, precision: list[float], latency: float) -> None:
     print(
         f"| {title} | {frozen:,} | {trained:,} | {precision[1] * 100:.1f} "
-        f"| {precision[0] * 100:.1f} | {latency:.1f} |",
+        f"| {precision[0] * 100:.1f} | {precision[3] * 100:.1f} | {precision[4] * 100:.1f} "
+        f"| {precision[5] * 100:.1f} | {latency:.1f} |",
         flush=True,
     )
 
