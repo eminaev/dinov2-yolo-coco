@@ -16,9 +16,9 @@ from analog.scenes import Scenes
 from analog.ultralytics import Ultralytics
 
 
-def analog(root: Path, kind: str, epochs: int) -> None:
+def analog(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
     torch.manual_seed(1)
-    side, representation, count = {
+    side, representation = {
         "dinov2": (
             896,
             Foundation(
@@ -28,17 +28,16 @@ def analog(root: Path, kind: str, epochs: int) -> None:
                 384,
                 14,
             ),
-            1,
         ),
-        "relations": (640, Relations(8, (1.0, 2.0, 4.0), 4), 4),
+        "relations": (640, Relations(8, (1.0, 2.0, 4.0), 4)),
     }[kind]
     start = time.time()
-    detector = Detection(epochs, 48, Prototypes(count, 20, 1), "cuda").detector(
+    detector = Detection(epochs, width, Prototypes(count, 20, 1), "cuda").detector(
         representation, Scenes(root, "train", side), 16
     )
     print(f"Trained {kind} analog in {time.time() - start:.0f} seconds", flush=True)
     report(
-        f"analog-{kind} ({epochs} epochs)",
+        f"analog-{kind} ({epochs} epochs, width {width}, {count} prototypes)",
         representation.size(),
         detector.size(),
         Evaluation(detector, Scenes(root, "val", side), root / "val.json", 16).precision(),
@@ -75,4 +74,4 @@ if __name__ == "__main__":
     if sys.argv[2] == "yolo":
         yolo(Path(sys.argv[1]), Path(sys.argv[3]))
     else:
-        analog(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]))
+        analog(Path(sys.argv[1]), sys.argv[2], *[int(value) for value in sys.argv[3:6]])
