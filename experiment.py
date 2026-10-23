@@ -14,8 +14,8 @@ from analog.prototypes import Prototypes
 from analog.relations import Relations
 
 
-def main(root: Path, fraction: float) -> None:
-    train = Imagenette(root, "train", fraction, 1, 224)
+def main(root: Path, fraction: float, seed: int) -> None:
+    train = Imagenette(root, "train", fraction, seed, 224)
     validation = Imagenette(root, "val", 1.0, 1, 224)
     pictures = train.images()
     checks = validation.images()
@@ -43,8 +43,8 @@ def main(root: Path, fraction: float) -> None:
         features = Features(representation, pictures, "cuda", 64).tensor()
         queries = Features(representation, checks, "cuda", 64).tensor()
         for name, training in (
-            ("cnn-3", Network(25, 75, 1, 64)),
-            ("prototypes", Prototypes(8, 20, 1)),
+            ("cnn-3", Network(25, 75, seed, 64)),
+            ("prototypes", Prototypes(8, 20, seed)),
         ):
             start = time.time()
             classifier = training.classifier(features, train.labels().cuda())
@@ -57,4 +57,4 @@ def main(root: Path, fraction: float) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), float(sys.argv[2]))
+    main(Path(sys.argv[1]), float(sys.argv[2]), int(sys.argv[3]))

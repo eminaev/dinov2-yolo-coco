@@ -1,22 +1,44 @@
+import io
 import sys
 from pathlib import Path
 
+import numpy
 import pyarrow.parquet
+from PIL import Image
 
 
-def main(parquet: Path, listing: Path, target: Path) -> None:
-    validation = {Path(line).name for line in listing.read_text().split()}
-    rows = pyarrow.parquet.read_table(parquet).to_pylist()
-    if not all(row["image"].get("path") for row in rows):
+def thumbnail(data: bytes) -> numpy.ndarray:
+    with Image.open(io.BytesIO(data)) as image:
+        return numpy.asarray(
+            image.convert("L").resize((24, 24), Image.BILINEAR), dtype=numpy.float32
+        ).ravel()
+
+
+def main(mirror: Path, official: Path, target: Path) -> None:
+    rows = pyarrow.parquet.read_table(mirror, columns=["image", "label"]).to_pylist()
+    checks = pyarrow.parquet.read_table(official, columns=["image", "label"]).to_pylist()
+    pool = numpy.stack([thumbnail(row["image"]["bytes"]) for row in rows])
+    matches = []
+    for check in checks:
+        distances = numpy.abs(pool - thumbnail(check["image"]["bytes"])).mean(1)
+        matches.append(int(distances.argmin()))
+        if distances.min() > 6 or rows[matches[-1]]["label"] != check["label"]:
+            raise ValueError(f"Validation image {len(matches)} has no faithful twin in {mirror}")
+    if len(set(matches)) != len(checks):
         raise ValueError(
-            f"Mirror {parquet} lost original file names, so the official split is unknown"
+            f"Validation images matched {len(set(matches))} distinct twins instead of {len(checks)}"
         )
-    for row in rows:
-        name = Path(row["image"]["path"]).name
-        path = target / ("val" if name in validation else "train") / name.split("_")[0] / name
+    chosen = set(matches)
+    for index, row in enumerate(rows):
+        path = (
+            target
+            / ("val" if index in chosen else "train")
+            / f"{row['label']:02d}"
+            / f"{index:05d}.jpg"
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(row["image"]["bytes"])
-    print(f"Unpacked {len(rows)} images into {target}")
+    print(f"Unpacked {len(rows) - len(chosen)} training and {len(chosen)} validation images")
 
 
 if __name__ == "__main__":
