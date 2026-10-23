@@ -76,7 +76,7 @@ class Centroids:
         similarities = (
             fn.normalize((Pooled(queries).tensor() - self.center) / self.scale, dim=1)
             @ self.centroids.T
-        )
+        ).float()
         return torch.full(
             (similarities.shape[0], int(self.owners.max()) + 1), -2.0, device=similarities.device
         ).scatter_reduce(1, self.owners.expand(similarities.shape[0], -1), similarities, "amax")

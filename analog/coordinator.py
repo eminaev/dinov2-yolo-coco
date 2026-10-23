@@ -28,6 +28,11 @@ class Coordinator:
         self.centroids = centroids
         self.device = device
 
+    def size(self) -> int:
+        return (
+            sum(parameter.numel() for parameter in self.heads.parameters()) + self.centroids.size()
+        )
+
     def detections(self, images: torch.Tensor) -> list[torch.Tensor]:
         with (
             torch.no_grad(),

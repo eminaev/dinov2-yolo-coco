@@ -31,3 +31,18 @@ def test_centroids_score_every_class():
         equal_to((5, 4)),
         "Centroids did not score every class for every query",
     )
+
+
+def test_centroids_score_under_mixed_precision():
+    with torch.autocast("cpu", torch.bfloat16):
+        assert_that(
+            tuple(
+                Centroids(
+                    torch.randn(4, 6), torch.tensor([0, 1, 2, 2]), torch.zeros(6), torch.ones(6)
+                )
+                .scores(torch.randn(3, 6, 2, 2))
+                .shape
+            ),
+            equal_to((3, 3)),
+            "Centroids failed to score queries under mixed precision",
+        )

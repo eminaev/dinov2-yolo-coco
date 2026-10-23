@@ -69,3 +69,16 @@ def test_coordinator_places_box_around_peak():
         equal_to([30.0, 0.0, 50.0, 20.0]),
         "Coordinator did not place the box around the hottest cell",
     )
+
+
+def test_coordinator_counts_heads_and_prototypes_as_trained():
+    assert_that(
+        Coordinator(
+            FlatRepresentation(torch.rand(1, 3, 6, 6)),
+            torch.nn.Linear(4, 5),
+            Centroids(torch.eye(3), torch.tensor([0, 1, 2]), torch.zeros(3), torch.ones(3)),
+            "cpu",
+        ).size(),
+        equal_to(4 * 5 + 5 + 9 + 3 + 3),
+        "Coordinator miscounted the numbers it learned",
+    )

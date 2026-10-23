@@ -1,0 +1,78 @@
+import sys
+import time
+from pathlib import Path
+
+import timm
+import torch
+from ultralytics import YOLO
+
+from analog.detection import Detection
+from analog.evaluation import Evaluation
+from analog.foundation import Foundation
+from analog.latency import Latency
+from analog.prototypes import Prototypes
+from analog.relations import Relations
+from analog.scenes import Scenes
+from analog.ultralytics import Ultralytics
+
+
+def analog(root: Path, kind: str, epochs: int) -> None:
+    torch.manual_seed(1)
+    side, representation, count = {
+        "dinov2": (
+            896,
+            Foundation(
+                timm.create_model("vit_small_patch14_dinov2.lvd142m", pretrained=True, img_size=896)
+                .eval()
+                .cuda(),
+                384,
+                14,
+            ),
+            1,
+        ),
+        "relations": (640, Relations(8, (1.0, 2.0, 4.0), 4), 4),
+    }[kind]
+    start = time.time()
+    detector = Detection(epochs, 48, Prototypes(count, 20, 1), "cuda").detector(
+        representation, Scenes(root, "train", side), 16
+    )
+    print(f"Trained {kind} analog in {time.time() - start:.0f} seconds", flush=True)
+    report(
+        f"analog-{kind} ({epochs} epochs)",
+        representation.size(),
+        detector.size(),
+        Evaluation(detector, Scenes(root, "val", side), root / "val.json", 16).precision(),
+        Latency(detector, sample(root, side), 10).milliseconds(),
+    )
+
+
+def yolo(root: Path, weights: Path) -> None:
+    model = YOLO(str(weights))
+    detector = Ultralytics(model, 0.001, 300)
+    report(
+        weights.stem,
+        0,
+        sum(parameter.numel() for parameter in model.model.parameters()),
+        Evaluation(detector, Scenes(root, "val", 640), root / "val.json", 16).precision(),
+        Latency(Ultralytics(model, 0.25, 300), sample(root, 640), 10).milliseconds(),
+    )
+
+
+def sample(root: Path, side: int) -> torch.Tensor:
+    scenes = Scenes(root, "val", side)
+    return scenes.collated([scenes[index] for index in range(60)])[0]
+
+
+def report(title: str, frozen: int, trained: int, precision: list[float], latency: float) -> None:
+    print(
+        f"| {title} | {frozen:,} | {trained:,} | {precision[1] * 100:.1f} "
+        f"| {precision[0] * 100:.1f} | {latency:.1f} |",
+        flush=True,
+    )
+
+
+if __name__ == "__main__":
+    if sys.argv[2] == "yolo":
+        yolo(Path(sys.argv[1]), Path(sys.argv[3]))
+    else:
+        analog(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]))
