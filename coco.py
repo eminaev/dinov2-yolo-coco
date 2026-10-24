@@ -106,7 +106,7 @@ def pyramids(kind: str) -> tuple[int, Pyramid, int, bool]:
         "pair-apart": (896, Scales(foundation, (448, 896)), 2, True),
         "fractal-pair": (
             896,
-            Decoded(Scales(foundation, (448, 896)), Fractal(8, 4, 16)),
+            Decoded(Scales(foundation, (448, 896)), Fractal(8, 4, 16, 6 * 10**7)),
             2,
             True,
         ),

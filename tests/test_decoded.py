@@ -12,8 +12,8 @@ def test_decoded_shows_pyramid_only_fractal_image():
     pyramid = Strata(Relations(4, (1.0,), 2), (1,))
     assert_that(
         torch.allclose(
-            Decoded(pyramid, Fractal(8, 4, 3)).grids(images)[0],
-            pyramid.grids(Fractal(8, 4, 3).image(images))[0],
+            Decoded(pyramid, Fractal(8, 4, 3, 10**7)).grids(images)[0],
+            pyramid.grids(Fractal(8, 4, 3, 10**7).image(images))[0],
         ),
         equal_to(True),
         "Decoded let the pyramid see something other than the fractal image",

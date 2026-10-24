@@ -11,13 +11,15 @@ class Fractal:
     block is described by the domain block of a twice coarser grid, one of eight
     square isometries, a contrast and a brightness that map the shrunk domain onto
     it best, and the image is then rebuilt from a gray canvas by applying this code
-    over and over until it settles on its attractor.
+    over and over until it settles on its attractor; the search for the best domain
+    goes through the range blocks in portions that fit the given number of numbers.
     """
 
-    def __init__(self, ranges: int, domains: int, rounds: int):
+    def __init__(self, ranges: int, domains: int, rounds: int, budget: int):
         self.ranges = ranges
         self.domains = domains
         self.rounds = rounds
+        self.budget = budget
 
     def image(self, images: torch.Tensor) -> torch.Tensor:
         if images.shape[-1] % self.ranges or images.shape[-1] % self.domains:
@@ -36,6 +38,16 @@ class Fractal:
     def __code(self, picture: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         blocks = self.__blocks(picture).flatten(3)
         candidates = self.__candidates(picture).flatten(3)
+        span = max(1, self.budget // (blocks.shape[0] * blocks.shape[1] * candidates.shape[2]))
+        parts = [
+            self.__fit(blocks[:, :, start : start + span], candidates)
+            for start in range(0, blocks.shape[2], span)
+        ]
+        return tuple(torch.cat(part, 2) for part in zip(*parts, strict=True))
+
+    def __fit(
+        self, blocks: torch.Tensor, candidates: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         count = blocks.shape[-1]
         ranges = blocks.sum(-1)[..., None]
         domains = candidates.sum(-1)[..., None, :]
