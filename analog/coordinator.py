@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import final
 
 import torch
@@ -33,6 +34,10 @@ class Coordinator:
         return (
             sum(parameter.numel() for parameter in self.heads.parameters()) + self.centroids.size()
         )
+
+    def save(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"heads": self.heads, "centroids": self.centroids}, path)
 
     def detections(self, images: torch.Tensor) -> list[torch.Tensor]:
         with (

@@ -6,20 +6,51 @@ import timm
 import torch
 from ultralytics import YOLO
 
+from analog.coordinator import Coordinator
 from analog.detection import Detection
 from analog.evaluation import Evaluation
 from analog.foundation import Foundation
 from analog.latency import Latency
 from analog.prototypes import Prototypes
+from analog.pyramid import Pyramid
 from analog.relations import Relations
 from analog.scales import Scales
 from analog.scenes import Scenes
+from analog.snapshot import Snapshot
 from analog.strata import Strata
 from analog.ultralytics import Ultralytics
 
 
 def analog(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
     torch.manual_seed(1)
+    side, pyramid = pyramids(kind)
+    start = time.time()
+    detector = Detection(epochs, width, Prototypes(count, 20, 1), "cuda").detector(
+        pyramid, Scenes(root, "train", side), 16
+    )
+    print(f"Trained {kind} analog in {time.time() - start:.0f} seconds", flush=True)
+    detector.save(Path("runs/models") / f"{kind}-{epochs}-{width}-{count}.pt")
+    measure(
+        root,
+        f"analog-{kind} ({epochs} epochs, width {width}, {count} prototypes)",
+        side,
+        pyramid,
+        detector,
+    )
+
+
+def restored(root: Path, kind: str, snapshot: Path) -> None:
+    side, pyramid = pyramids(kind)
+    measure(
+        root,
+        f"analog-{kind} ({snapshot.stem})",
+        side,
+        pyramid,
+        Snapshot(snapshot, "cuda").coordinator(pyramid),
+    )
+
+
+def pyramids(kind: str) -> tuple[int, Pyramid]:
     foundation = Foundation(
         timm.create_model(
             "vit_small_patch14_dinov2.lvd142m", pretrained=True, img_size=896, dynamic_img_size=True
@@ -29,19 +60,17 @@ def analog(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
         384,
         14,
     )
-    side, pyramid = {
+    return {
         "dinov2": (896, Strata(foundation, (1,))),
         "strata": (896, Strata(foundation, (1, 2, 4))),
         "scales": (896, Scales(foundation, (448, 896, 1344))),
         "relations": (640, Strata(Relations(8, (1.0, 2.0, 4.0), 4), (1,))),
     }[kind]
-    start = time.time()
-    detector = Detection(epochs, width, Prototypes(count, 20, 1), "cuda").detector(
-        pyramid, Scenes(root, "train", side), 16
-    )
-    print(f"Trained {kind} analog in {time.time() - start:.0f} seconds", flush=True)
+
+
+def measure(root: Path, title: str, side: int, pyramid: Pyramid, detector: Coordinator) -> None:
     report(
-        f"analog-{kind} ({epochs} epochs, width {width}, {count} prototypes)",
+        title,
         pyramid.size(),
         detector.size(),
         Evaluation(detector, Scenes(root, "val", side), root / "val.json", 16).precision(),
@@ -78,5 +107,7 @@ def report(title: str, frozen: int, trained: int, precision: list[float], latenc
 if __name__ == "__main__":
     if sys.argv[2] == "yolo":
         yolo(Path(sys.argv[1]), Path(sys.argv[3]))
+    elif len(sys.argv) == 4:
+        restored(Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]))
     else:
         analog(Path(sys.argv[1]), sys.argv[2], *[int(value) for value in sys.argv[3:6]])

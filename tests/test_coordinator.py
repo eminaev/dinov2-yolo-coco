@@ -98,3 +98,17 @@ def test_coordinator_decodes_coarse_level_with_its_own_stride():
         equal_to(True),
         "Coordinator did not decode the coarse level with its own stride",
     )
+
+
+def test_coordinator_writes_itself_into_file(tmp_path):
+    Coordinator(
+        FlatPyramid(torch.rand(1, 3, 6, 6)),
+        torch.nn.Linear(3, 2),
+        Centroids(torch.eye(3), torch.tensor([0, 1, 2]), torch.zeros(3), torch.ones(3)),
+        "cpu",
+    ).save(tmp_path / "ведро" / "coordinator.pt")
+    assert_that(
+        (tmp_path / "ведро" / "coordinator.pt").stat().st_size > 0,
+        equal_to(True),
+        "Coordinator did not write itself into the file",
+    )
