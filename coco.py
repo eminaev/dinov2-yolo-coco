@@ -74,6 +74,7 @@ def pyramids(kind: str) -> tuple[int, Pyramid, int, bool]:
         "strata-apart": (896, Strata(foundation, (1, 2, 4)), 3, True),
         "scales": (896, Scales(foundation, (448, 896, 1344)), 3, False),
         "scales-apart": (896, Scales(foundation, (448, 896, 1344)), 3, True),
+        "pair-apart": (896, Scales(foundation, (448, 896)), 2, True),
         "relations": (640, Strata(Relations(8, (1.0, 2.0, 4.0), 4), (1,)), 1, False),
     }[kind]
 
