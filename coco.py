@@ -10,6 +10,7 @@ from analog.coordinator import Coordinator
 from analog.detection import Detection
 from analog.evaluation import Evaluation
 from analog.foundation import Foundation
+from analog.heads import Heads
 from analog.latency import Latency
 from analog.prototypes import Prototypes
 from analog.pyramid import Pyramid
@@ -23,11 +24,18 @@ from analog.ultralytics import Ultralytics
 
 def analog(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
     torch.manual_seed(1)
-    side, pyramid = pyramids(kind)
+    side, pyramid, levels, apart = pyramids(kind)
     start = time.time()
-    detector = Detection(epochs, width, Prototypes(count, 20, 1), "cuda").detector(
-        pyramid, Scenes(root, "train", side), 16
-    )
+    detector = Detection(
+        epochs,
+        torch.nn.ModuleList(
+            [Heads(pyramid.depth(), width) for _ in range(levels)]
+            if apart
+            else [Heads(pyramid.depth(), width)] * levels
+        ),
+        Prototypes(count, 20, 1),
+        "cuda",
+    ).detector(pyramid, Scenes(root, "train", side), 16)
     print(f"Trained {kind} analog in {time.time() - start:.0f} seconds", flush=True)
     detector.save(Path("runs/models") / f"{kind}-{epochs}-{width}-{count}.pt")
     measure(
@@ -40,7 +48,7 @@ def analog(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
 
 
 def restored(root: Path, kind: str, snapshot: Path) -> None:
-    side, pyramid = pyramids(kind)
+    side, pyramid, _, _ = pyramids(kind)
     measure(
         root,
         f"analog-{kind} ({snapshot.stem})",
@@ -50,7 +58,7 @@ def restored(root: Path, kind: str, snapshot: Path) -> None:
     )
 
 
-def pyramids(kind: str) -> tuple[int, Pyramid]:
+def pyramids(kind: str) -> tuple[int, Pyramid, int, bool]:
     foundation = Foundation(
         timm.create_model(
             "vit_small_patch14_dinov2.lvd142m", pretrained=True, img_size=896, dynamic_img_size=True
@@ -61,10 +69,12 @@ def pyramids(kind: str) -> tuple[int, Pyramid]:
         14,
     )
     return {
-        "dinov2": (896, Strata(foundation, (1,))),
-        "strata": (896, Strata(foundation, (1, 2, 4))),
-        "scales": (896, Scales(foundation, (448, 896, 1344))),
-        "relations": (640, Strata(Relations(8, (1.0, 2.0, 4.0), 4), (1,))),
+        "dinov2": (896, Strata(foundation, (1,)), 1, False),
+        "strata": (896, Strata(foundation, (1, 2, 4)), 3, False),
+        "strata-apart": (896, Strata(foundation, (1, 2, 4)), 3, True),
+        "scales": (896, Scales(foundation, (448, 896, 1344)), 3, False),
+        "scales-apart": (896, Scales(foundation, (448, 896, 1344)), 3, True),
+        "relations": (640, Strata(Relations(8, (1.0, 2.0, 4.0), 4), (1,)), 1, False),
     }[kind]
 
 

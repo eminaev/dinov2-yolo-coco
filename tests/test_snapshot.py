@@ -15,7 +15,7 @@ def test_snapshot_restores_coordinator_that_detects_identically(tmp_path):
     images = torch.randint(0, 256, (2, 3, 40, 40), dtype=torch.uint8)
     coordinator = Coordinator(
         pyramid,
-        Heads(pyramid.depth(), 6).eval(),
+        torch.nn.ModuleList([Heads(pyramid.depth(), 6), Heads(pyramid.depth(), 5)]).eval(),
         Centroids(
             torch.nn.functional.normalize(torch.randn(5, pyramid.depth()), dim=1),
             torch.tensor([3, 0, 3, 1, 2]),

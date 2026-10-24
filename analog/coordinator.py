@@ -21,7 +21,7 @@ class Coordinator:
     def __init__(
         self,
         pyramid: Pyramid,
-        heads: torch.nn.Module,
+        heads: torch.nn.ModuleList,
         centroids: Centroids,
         device: str,
     ):
@@ -45,8 +45,12 @@ class Coordinator:
             torch.autocast("cuda", torch.bfloat16, self.device.startswith("cuda")),
         ):
             found = [
-                self.__found(grid.float(), images.shape[-1] / grid.shape[-1])
-                for grid in self.pyramid.grids(images.to(self.device).float() / 255)
+                self.__found(head, grid.float(), images.shape[-1] / grid.shape[-1])
+                for head, grid in zip(
+                    self.heads,
+                    self.pyramid.grids(images.to(self.device).float() / 255),
+                    strict=True,
+                )
             ]
             boxes, confidence, vectors = (torch.cat(part, 1) for part in zip(*found, strict=True))
             keep = confidence.topk(min(100, confidence.shape[1]), dim=1).indices
@@ -72,9 +76,9 @@ class Coordinator:
         )
 
     def __found(
-        self, grid: torch.Tensor, stride: float
+        self, head: torch.nn.Module, grid: torch.Tensor, stride: float
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        peaks = Peaks(*[part.float() for part in self.heads(grid)], stride, 100)
+        peaks = Peaks(*[part.float() for part in head(grid)], stride, 100)
         boxes = peaks.boxes()
         return (
             boxes,
