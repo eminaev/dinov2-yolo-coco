@@ -8,9 +8,11 @@ from ultralytics import YOLO
 
 from analog.coordinator import Coordinator
 from analog.core import Core
+from analog.decoded import Decoded
 from analog.detection import Detection
 from analog.evaluation import Evaluation
 from analog.foundation import Foundation
+from analog.fractal import Fractal
 from analog.heads import Heads
 from analog.latency import Latency
 from analog.oracle import Oracle
@@ -51,9 +53,9 @@ def analog(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
     )
 
 
-def cascade(root: Path, epochs: int, width: int, count: int) -> None:
+def cascade(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
     torch.manual_seed(1)
-    side, pyramid, levels, _ = pyramids("pair-apart")
+    side, pyramid, levels, _ = pyramids({"v3": "pair-apart", "v3-fractal": "fractal-pair"}[kind])
     start = time.time()
     core = Tuition(
         epochs,
@@ -61,12 +63,16 @@ def cascade(root: Path, epochs: int, width: int, count: int) -> None:
         Prototypes(count, 20, 1),
         "cuda",
     ).detector(pyramid, Scenes(root, "train", side), 16)
-    print(f"Trained v3 analog in {time.time() - start:.0f} seconds", flush=True)
-    core.save(Path("runs/models") / f"v3-{epochs}-{width}-{count}.pt")
+    print(f"Trained {kind} analog in {time.time() - start:.0f} seconds", flush=True)
+    core.save(Path("runs/models") / f"{kind}-{epochs}-{width}-{count}.pt")
     oracle = Oracle(core, Scenes(root, "val", side), 16).accuracy()
     print(f"Oracle classification accuracy {oracle * 100:.1f}%", flush=True)
     measure(
-        root, f"analog-v3 ({epochs} epochs, width {width}, {count} prototypes)", side, pyramid, core
+        root,
+        f"analog-{kind} ({epochs} epochs, width {width}, {count} prototypes)",
+        side,
+        pyramid,
+        core,
     )
 
 
@@ -98,6 +104,12 @@ def pyramids(kind: str) -> tuple[int, Pyramid, int, bool]:
         "scales": (896, Scales(foundation, (448, 896, 1344)), 3, False),
         "scales-apart": (896, Scales(foundation, (448, 896, 1344)), 3, True),
         "pair-apart": (896, Scales(foundation, (448, 896)), 2, True),
+        "fractal-pair": (
+            896,
+            Decoded(Scales(foundation, (448, 896)), Fractal(8, 4, 16)),
+            2,
+            True,
+        ),
         "relations": (640, Strata(Relations(8, (1.0, 2.0, 4.0), 4), (1,)), 1, False),
     }[kind]
 
@@ -141,8 +153,8 @@ def report(title: str, frozen: int, trained: int, precision: list[float], latenc
 
 
 if __name__ == "__main__":
-    if sys.argv[2] == "v3":
-        cascade(Path(sys.argv[1]), *[int(value) for value in sys.argv[3:6]])
+    if sys.argv[2].startswith("v3"):
+        cascade(Path(sys.argv[1]), sys.argv[2], *[int(value) for value in sys.argv[3:6]])
     elif sys.argv[2] == "yolo":
         yolo(Path(sys.argv[1]), Path(sys.argv[3]))
     elif len(sys.argv) == 4:
