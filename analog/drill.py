@@ -4,6 +4,7 @@ import torch
 from ultralytics.utils.loss import v8DetectionLoss
 
 from analog.ladder import Ladder
+from analog.rooted import Rooted
 from analog.representation import Representation
 from analog.rig import Rig
 from analog.scenes import Scenes
@@ -20,7 +21,7 @@ class Drill:
     and binary cross-entropy for classes.
     """
 
-    def __init__(self, epochs: int, ladder: Ladder, head: torch.nn.Module, device: str):
+    def __init__(self, epochs: int, ladder: Ladder | Rooted, head: torch.nn.Module, device: str):
         self.epochs = epochs
         self.ladder = ladder
         self.head = head
@@ -42,14 +43,15 @@ class Drill:
         )
         for _ in range(self.epochs):
             for images, boxes, _, _ in loader:
+                pictures = images.to(self.device).float() / 255
                 with (
                     torch.no_grad(),
                     torch.autocast("cuda", torch.bfloat16, self.device.startswith("cuda")),
                 ):
-                    grid = representation.grid(images.to(self.device).float() / 255)
+                    grid = representation.grid(pictures)
                 optimizer.zero_grad()
                 criterion(
-                    self.head(self.ladder(grid.float())),
+                    self.head(self.ladder(grid.float(), pictures)),
                     {
                         "batch_idx": torch.cat(
                             [torch.full((len(box),), index) for index, box in enumerate(boxes)]

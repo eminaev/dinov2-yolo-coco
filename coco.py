@@ -24,9 +24,11 @@ from analog.pyramid import Pyramid
 from analog.relations import Relations
 from analog.representation import Representation
 from analog.scales import Scales
+from analog.rooted import Rooted
 from analog.scenes import Scenes
 from analog.sight import Sight
 from analog.snapshot import Snapshot
+from analog.stem import Stem
 from analog.stage import Stage
 from analog.strata import Strata
 from analog.tuition import Tuition
@@ -97,14 +99,18 @@ def ladder(root: Path, kind: str, epochs: int, width: int, seed: int) -> None:
     head.stride = torch.tensor([7.0, 14.0, 28.0])
     head.bias_init()
     start = time.time()
-    sight = Drill(epochs, Ladder(foundation.depth(), width), head, "cuda").detector(
-        foundation,
-        {
-            "ladder": Scenes(root, "train", 896),
-            "ladder-varied": Varied(Scenes(root, "train", 896), 0.5, 1.5),
-        }[kind],
-        16,
-    )
+    tower, scenes = {
+        "ladder": (Ladder(foundation.depth(), width), Scenes(root, "train", 896)),
+        "ladder-varied": (
+            Ladder(foundation.depth(), width),
+            Varied(Scenes(root, "train", 896), 0.5, 1.5),
+        ),
+        "ladder-rooted": (
+            Rooted(Ladder(foundation.depth(), width), Stem(64), 64, width),
+            Varied(Scenes(root, "train", 896), 0.5, 1.5),
+        ),
+    }[kind]
+    sight = Drill(epochs, tower, head, "cuda").detector(foundation, scenes, 16)
     print(f"Trained {kind} in {time.time() - start:.0f} seconds", flush=True)
     sight.save(Path("runs/models") / f"{kind}-{epochs}-{width}-{seed}.pt")
     measure(root, f"{kind} ({epochs} epochs, width {width}, seed {seed})", 896, foundation, sight)

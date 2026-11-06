@@ -5,6 +5,7 @@ import torch
 from ultralytics.utils.nms import non_max_suppression
 
 from analog.ladder import Ladder
+from analog.rooted import Rooted
 from analog.representation import Representation
 
 
@@ -19,7 +20,7 @@ class Sight:
     def __init__(
         self,
         representation: Representation,
-        ladder: Ladder,
+        ladder: Ladder | Rooted,
         head: torch.nn.Module,
         device: str,
     ):
@@ -40,9 +41,10 @@ class Sight:
     def detections(self, images: torch.Tensor) -> list[torch.Tensor]:
         self.ladder.to(self.device).eval()
         self.head.to(self.device).eval()
+        pictures = images.to(self.device).float() / 255
         with torch.no_grad():
             with torch.autocast("cuda", torch.bfloat16, self.device.startswith("cuda")):
-                grid = self.representation.grid(images.to(self.device).float() / 255)
+                grid = self.representation.grid(pictures)
             return non_max_suppression(
-                self.head(self.ladder(grid.float()))[0], 0.001, 0.7, max_det=300
+                self.head(self.ladder(grid.float(), pictures))[0], 0.001, 0.7, max_det=300
             )
