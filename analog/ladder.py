@@ -1,0 +1,28 @@
+from typing import final
+
+import torch
+
+from analog.rung import Rung
+
+
+@final
+class Ladder(torch.nn.Module):
+    """
+    Ladder is the simple feature pyramid of ViTDet: one grid of a plain vision
+    transformer is upsampled by a learned deconvolution, kept, and downsampled by
+    pooling, so a detection head gets a finer level for small objects and a
+    coarser one for large objects without a multi-scale backbone.
+    """
+
+    def __init__(self, depth: int, width: int):
+        super().__init__()
+        self.steps = torch.nn.ModuleList(
+            [
+                Rung(torch.nn.ConvTranspose2d(depth, depth, 2, 2), depth, width),
+                Rung(torch.nn.Identity(), depth, width),
+                Rung(torch.nn.MaxPool2d(2), depth, width),
+            ]
+        )
+
+    def forward(self, grid: torch.Tensor) -> list[torch.Tensor]:
+        return [step(grid) for step in self.steps]

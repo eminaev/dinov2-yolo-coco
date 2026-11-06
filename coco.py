@@ -5,22 +5,27 @@ from pathlib import Path
 import timm
 import torch
 from ultralytics import YOLO
+from ultralytics.nn.modules.head import Detect
 
 from analog.coordinator import Coordinator
 from analog.core import Core
 from analog.decoded import Decoded
 from analog.detection import Detection
+from analog.drill import Drill
 from analog.evaluation import Evaluation
 from analog.foundation import Foundation
 from analog.fractal import Fractal
 from analog.heads import Heads
+from analog.ladder import Ladder
 from analog.latency import Latency
 from analog.oracle import Oracle
 from analog.prototypes import Prototypes
 from analog.pyramid import Pyramid
 from analog.relations import Relations
+from analog.representation import Representation
 from analog.scales import Scales
 from analog.scenes import Scenes
+from analog.sight import Sight
 from analog.snapshot import Snapshot
 from analog.stage import Stage
 from analog.strata import Strata
@@ -76,6 +81,29 @@ def cascade(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
     )
 
 
+def ladder(root: Path, epochs: int, width: int, seed: int) -> None:
+    torch.manual_seed(seed)
+    foundation = Foundation(
+        timm.create_model(
+            "vit_small_patch14_dinov2.lvd142m", pretrained=True, img_size=896, dynamic_img_size=True
+        )
+        .eval()
+        .cuda(),
+        384,
+        14,
+    )
+    head = Detect(80, 16, False, (width, width, width))
+    head.stride = torch.tensor([7.0, 14.0, 28.0])
+    head.bias_init()
+    start = time.time()
+    sight = Drill(epochs, Ladder(foundation.depth(), width), head, "cuda").detector(
+        foundation, Scenes(root, "train", 896), 16
+    )
+    print(f"Trained ladder in {time.time() - start:.0f} seconds", flush=True)
+    sight.save(Path("runs/models") / f"ladder-{epochs}-{width}-{seed}.pt")
+    measure(root, f"ladder ({epochs} epochs, width {width}, seed {seed})", 896, foundation, sight)
+
+
 def restored(root: Path, kind: str, snapshot: Path) -> None:
     side, pyramid, _, _ = pyramids(kind)
     measure(
@@ -115,7 +143,11 @@ def pyramids(kind: str) -> tuple[int, Pyramid, int, bool]:
 
 
 def measure(
-    root: Path, title: str, side: int, pyramid: Pyramid, detector: Coordinator | Core
+    root: Path,
+    title: str,
+    side: int,
+    pyramid: Pyramid | Representation,
+    detector: Coordinator | Core | Sight,
 ) -> None:
     report(
         title,
@@ -155,6 +187,8 @@ def report(title: str, frozen: int, trained: int, precision: list[float], latenc
 if __name__ == "__main__":
     if sys.argv[2].startswith("v3"):
         cascade(Path(sys.argv[1]), sys.argv[2], *[int(value) for value in sys.argv[3:6]])
+    elif sys.argv[2] == "ladder":
+        ladder(Path(sys.argv[1]), *[int(value) for value in sys.argv[3:6]])
     elif sys.argv[2] == "yolo":
         yolo(Path(sys.argv[1]), Path(sys.argv[3]))
     elif len(sys.argv) == 4:
