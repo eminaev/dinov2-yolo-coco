@@ -31,6 +31,7 @@ from analog.stage import Stage
 from analog.strata import Strata
 from analog.tuition import Tuition
 from analog.ultralytics import Ultralytics
+from analog.varied import Varied
 
 
 def analog(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
@@ -81,7 +82,7 @@ def cascade(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
     )
 
 
-def ladder(root: Path, epochs: int, width: int, seed: int) -> None:
+def ladder(root: Path, kind: str, epochs: int, width: int, seed: int) -> None:
     torch.manual_seed(seed)
     foundation = Foundation(
         timm.create_model(
@@ -97,11 +98,16 @@ def ladder(root: Path, epochs: int, width: int, seed: int) -> None:
     head.bias_init()
     start = time.time()
     sight = Drill(epochs, Ladder(foundation.depth(), width), head, "cuda").detector(
-        foundation, Scenes(root, "train", 896), 16
+        foundation,
+        {
+            "ladder": Scenes(root, "train", 896),
+            "ladder-varied": Varied(Scenes(root, "train", 896), 0.5, 1.5),
+        }[kind],
+        16,
     )
-    print(f"Trained ladder in {time.time() - start:.0f} seconds", flush=True)
-    sight.save(Path("runs/models") / f"ladder-{epochs}-{width}-{seed}.pt")
-    measure(root, f"ladder ({epochs} epochs, width {width}, seed {seed})", 896, foundation, sight)
+    print(f"Trained {kind} in {time.time() - start:.0f} seconds", flush=True)
+    sight.save(Path("runs/models") / f"{kind}-{epochs}-{width}-{seed}.pt")
+    measure(root, f"{kind} ({epochs} epochs, width {width}, seed {seed})", 896, foundation, sight)
 
 
 def restored(root: Path, kind: str, snapshot: Path) -> None:
@@ -187,8 +193,8 @@ def report(title: str, frozen: int, trained: int, precision: list[float], latenc
 if __name__ == "__main__":
     if sys.argv[2].startswith("v3"):
         cascade(Path(sys.argv[1]), sys.argv[2], *[int(value) for value in sys.argv[3:6]])
-    elif sys.argv[2] == "ladder":
-        ladder(Path(sys.argv[1]), *[int(value) for value in sys.argv[3:6]])
+    elif sys.argv[2].startswith("ladder"):
+        ladder(Path(sys.argv[1]), sys.argv[2], *[int(value) for value in sys.argv[3:6]])
     elif sys.argv[2] == "yolo":
         yolo(Path(sys.argv[1]), Path(sys.argv[3]))
     elif len(sys.argv) == 4:

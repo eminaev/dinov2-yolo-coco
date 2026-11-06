@@ -8,6 +8,7 @@ from analog.representation import Representation
 from analog.rig import Rig
 from analog.scenes import Scenes
 from analog.sight import Sight
+from analog.varied import Varied
 
 
 @final
@@ -25,7 +26,9 @@ class Drill:
         self.head = head
         self.device = device
 
-    def detector(self, representation: Representation, scenes: Scenes, batch: int) -> Sight:
+    def detector(
+        self, representation: Representation, scenes: Scenes | Varied, batch: int
+    ) -> Sight:
         self.ladder.to(self.device).train()
         self.head.to(self.device).train()
         criterion = v8DetectionLoss(Rig(self.head))
