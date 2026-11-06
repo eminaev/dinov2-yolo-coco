@@ -18,6 +18,7 @@ from analog.fractal import Fractal
 from analog.heads import Heads
 from analog.ladder import Ladder
 from analog.latency import Latency
+from analog.mosaic import Mosaic
 from analog.oracle import Oracle
 from analog.prototypes import Prototypes
 from analog.pyramid import Pyramid
@@ -104,6 +105,10 @@ def ladder(root: Path, kind: str, epochs: int, width: int, seed: int) -> None:
         "ladder-varied": (
             Ladder(foundation.depth(), width),
             Varied(Scenes(root, "train", 896), 0.5, 1.5),
+        ),
+        "ladder-mosaic": (
+            Ladder(foundation.depth(), width),
+            Mosaic(Varied(Scenes(root, "train", 896), 0.5, 1.5), 0.5),
         ),
         "ladder-rooted": (
             Rooted(Ladder(foundation.depth(), width), Stem(64), 64, width),

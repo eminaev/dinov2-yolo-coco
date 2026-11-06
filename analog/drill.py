@@ -4,6 +4,7 @@ import torch
 from ultralytics.utils.loss import v8DetectionLoss
 
 from analog.ladder import Ladder
+from analog.mosaic import Mosaic
 from analog.rooted import Rooted
 from analog.representation import Representation
 from analog.rig import Rig
@@ -28,13 +29,13 @@ class Drill:
         self.device = device
 
     def detector(
-        self, representation: Representation, scenes: Scenes | Varied, batch: int
+        self, representation: Representation, scenes: Scenes | Varied | Mosaic, batch: int
     ) -> Sight:
         self.ladder.to(self.device).train()
         self.head.to(self.device).train()
         criterion = v8DetectionLoss(Rig(self.head))
         loader = torch.utils.data.DataLoader(
-            scenes, batch, shuffle=True, num_workers=8, collate_fn=scenes.collated
+            scenes, batch, shuffle=True, num_workers=16, collate_fn=scenes.collated
         )
         parameters = [*self.ladder.parameters(), *self.head.parameters()]
         optimizer = torch.optim.AdamW(parameters, lr=1e-3, weight_decay=5e-4)
