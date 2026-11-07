@@ -33,3 +33,6 @@ class Rooted(torch.nn.Module):
             )
             for step, projection in zip(steps, self.projections, strict=False)
         ] + steps[len(self.projections) :]
+
+    def groups(self, rate: float) -> list[dict]:
+        return [{"params": list(self.parameters()), "lr": rate}]

@@ -10,6 +10,7 @@ from analog.representation import Representation
 from analog.rig import Rig
 from analog.scenes import Scenes
 from analog.sight import Sight
+from analog.thawed import Thawed
 from analog.varied import Varied
 
 
@@ -22,7 +23,9 @@ class Drill:
     and binary cross-entropy for classes.
     """
 
-    def __init__(self, epochs: int, ladder: Ladder | Rooted, head: torch.nn.Module, device: str):
+    def __init__(
+        self, epochs: int, ladder: Ladder | Rooted | Thawed, head: torch.nn.Module, device: str
+    ):
         self.epochs = epochs
         self.ladder = ladder
         self.head = head
@@ -37,10 +40,14 @@ class Drill:
         loader = torch.utils.data.DataLoader(
             scenes, batch, shuffle=True, num_workers=16, collate_fn=scenes.collated
         )
-        parameters = [*self.ladder.parameters(), *self.head.parameters()]
-        optimizer = torch.optim.AdamW(parameters, lr=1e-3, weight_decay=5e-4)
+        groups = [*self.ladder.groups(1e-3), {"params": list(self.head.parameters()), "lr": 1e-3}]
+        parameters = [parameter for group in groups for parameter in group["params"]]
+        optimizer = torch.optim.AdamW(groups, weight_decay=5e-4)
         schedule = torch.optim.lr_scheduler.OneCycleLR(
-            optimizer, 1e-3, total_steps=self.epochs * len(loader), pct_start=0.1
+            optimizer,
+            [group["lr"] for group in groups],
+            total_steps=self.epochs * len(loader),
+            pct_start=0.1,
         )
         for _ in range(self.epochs):
             for images, boxes, _, _ in loader:

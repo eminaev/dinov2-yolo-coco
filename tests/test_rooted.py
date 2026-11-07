@@ -40,3 +40,12 @@ def test_rooted_ladder_lets_pixels_reach_finest_step():
         greater_than(1e-3),
         "Rooted ladder ignored the pixels on its finest step",
     )
+
+
+def test_rooted_ladder_learns_with_stem_at_given_rate():
+    rooted = Rooted(Ladder(4, 3), Stem(5), 5, 3)
+    assert_that(
+        len(rooted.groups(0.002)[0]["params"]),
+        greater_than(len(list(rooted.ladder.parameters()))),
+        "Rooted ladder left its stem out of learning",
+    )

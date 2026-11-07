@@ -28,8 +28,10 @@ from analog.scales import Scales
 from analog.rooted import Rooted
 from analog.scenes import Scenes
 from analog.sight import Sight
+from analog.thawed import Thawed
 from analog.snapshot import Snapshot
 from analog.stem import Stem
+from analog.trunk import Trunk
 from analog.stage import Stage
 from analog.strata import Strata
 from analog.tuition import Tuition
@@ -87,38 +89,47 @@ def cascade(root: Path, kind: str, epochs: int, width: int, count: int) -> None:
 
 def ladder(root: Path, kind: str, epochs: int, width: int, seed: int) -> None:
     torch.manual_seed(seed)
-    foundation = Foundation(
+    backbone = (
         timm.create_model(
             "vit_small_patch14_dinov2.lvd142m", pretrained=True, img_size=896, dynamic_img_size=True
         )
         .eval()
-        .cuda(),
-        384,
-        14,
+        .cuda()
     )
+    foundation = Foundation(backbone, 384, 14)
     head = Detect(80, 16, False, (width, width, width))
     head.stride = torch.tensor([7.0, 14.0, 28.0])
     head.bias_init()
     start = time.time()
-    tower, scenes = {
-        "ladder": (Ladder(foundation.depth(), width), Scenes(root, "train", 896)),
+    representation, tower, scenes = {
+        "ladder": (foundation, Ladder(foundation.depth(), width), Scenes(root, "train", 896)),
         "ladder-varied": (
+            foundation,
             Ladder(foundation.depth(), width),
             Varied(Scenes(root, "train", 896), 0.5, 1.5),
         ),
         "ladder-mosaic": (
+            foundation,
             Ladder(foundation.depth(), width),
             Mosaic(Varied(Scenes(root, "train", 896), 0.5, 1.5), 0.5),
         ),
         "ladder-rooted": (
+            foundation,
             Rooted(Ladder(foundation.depth(), width), Stem(64), 64, width),
             Varied(Scenes(root, "train", 896), 0.5, 1.5),
         ),
+        "ladder-thawed": (
+            Trunk(backbone, 8),
+            Thawed(backbone.blocks[8:], backbone.norm, Ladder(foundation.depth(), width), 14),
+            Mosaic(Varied(Scenes(root, "train", 896), 0.5, 1.5), 0.5),
+        ),
     }[kind]
-    sight = Drill(epochs, tower, head, "cuda").detector(foundation, scenes, 16)
+    sight = Drill(epochs, tower, head, "cuda").detector(representation, scenes, 16)
     print(f"Trained {kind} in {time.time() - start:.0f} seconds", flush=True)
     sight.save(Path("runs/models") / f"{kind}-{epochs}-{width}-{seed}.pt")
-    measure(root, f"{kind} ({epochs} epochs, width {width}, seed {seed})", 896, foundation, sight)
+    measure(
+        root, f"{kind} ({epochs} epochs, width {width}, seed {seed})", 896, representation, sight
+    )
 
 
 def restored(root: Path, kind: str, snapshot: Path) -> None:
@@ -163,7 +174,7 @@ def measure(
     root: Path,
     title: str,
     side: int,
-    pyramid: Pyramid | Representation,
+    pyramid: Pyramid | Representation | Trunk,
     detector: Coordinator | Core | Sight,
 ) -> None:
     report(

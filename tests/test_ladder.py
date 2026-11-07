@@ -24,3 +24,11 @@ def test_ladder_gives_every_step_requested_width():
         equal_to([13, 13, 13]),
         "Ladder did not give every step the requested width",
     )
+
+
+def test_ladder_learns_at_given_rate():
+    assert_that(
+        Ladder(4, 3).groups(0.0071)[0]["lr"],
+        equal_to(0.0071),
+        "Ladder did not learn at the given rate",
+    )

@@ -27,3 +27,6 @@ class Ladder(torch.nn.Module):
 
     def forward(self, grid: torch.Tensor, pictures: torch.Tensor) -> list[torch.Tensor]:
         return [step(grid) for step in self.steps]
+
+    def groups(self, rate: float) -> list[dict]:
+        return [{"params": list(self.parameters()), "lr": rate}]

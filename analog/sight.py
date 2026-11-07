@@ -7,6 +7,7 @@ from ultralytics.utils.nms import non_max_suppression
 from analog.ladder import Ladder
 from analog.rooted import Rooted
 from analog.representation import Representation
+from analog.thawed import Thawed
 
 
 @final
@@ -20,7 +21,7 @@ class Sight:
     def __init__(
         self,
         representation: Representation,
-        ladder: Ladder | Rooted,
+        ladder: Ladder | Rooted | Thawed,
         head: torch.nn.Module,
         device: str,
     ):
