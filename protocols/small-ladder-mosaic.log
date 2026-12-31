@@ -1,0 +1,6 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Trained ladder-mosaic in 329 seconds
+| ladder-mosaic (12 epochs, width 128, seed 1) | 23,103,360 | 1,665,856 | 29.8 | 13.0 | 8.4 | 13.8 | 19.9 | 7.8 |
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Trained ladder-mosaic in 327 seconds
+| ladder-mosaic (12 epochs, width 128, seed 2) | 23,103,360 | 1,665,856 | 29.6 | 12.8 | 8.6 | 15.8 | 18.7 | 7.7 |

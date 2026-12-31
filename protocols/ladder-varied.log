@@ -1,0 +1,3 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Trained ladder-varied in 3730 seconds
+| ladder-varied (36 epochs, width 128, seed 1) | 23,103,360 | 1,665,856 | 43.8 | 22.1 | 11.4 | 24.4 | 30.4 | 9.2 |

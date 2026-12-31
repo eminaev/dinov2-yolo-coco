@@ -1,0 +1,12 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Trained ladder-varied in 220 seconds
+| ladder-varied (12 epochs, width 128, seed 1) | 23,103,360 | 1,665,856 | 28.4 | 12.3 | 7.7 | 13.8 | 19.5 | 7.7 |
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Trained ladder-rooted in 259 seconds
+| ladder-rooted (12 epochs, width 128, seed 1) | 23,103,360 | 1,706,192 | 28.5 | 12.5 | 8.9 | 13.2 | 18.4 | 8.0 |
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Trained ladder-varied in 221 seconds
+| ladder-varied (12 epochs, width 128, seed 2) | 23,103,360 | 1,665,856 | 28.5 | 12.3 | 9.6 | 12.4 | 20.4 | 7.7 |
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Trained ladder-rooted in 265 seconds
+| ladder-rooted (12 epochs, width 128, seed 2) | 23,103,360 | 1,706,192 | 29.2 | 12.5 | 9.2 | 13.7 | 19.3 | 9.2 |

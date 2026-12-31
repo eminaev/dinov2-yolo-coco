@@ -1,0 +1,6 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Trained ladder-thawed in 397 seconds
+| ladder-thawed (12 epochs, width 128, seed 1) | 16,001,664 | 8,767,552 | 37.9 | 21.3 | 10.1 | 22.6 | 33.2 | 8.6 |
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Trained ladder-thawed in 394 seconds
+| ladder-thawed (12 epochs, width 128, seed 2) | 16,001,664 | 8,767,552 | 35.9 | 20.1 | 9.8 | 22.3 | 32.3 | 8.5 |
